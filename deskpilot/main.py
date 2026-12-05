@@ -1,56 +1,157 @@
 
+import sys
+
+from langgraph.checkpoint.sqlite import SqliteSaver
+from langgraph.types import Command
+
+from deskpilot.config import DATA_DIR
 from deskpilot.agent.state import create_initial_state
 from deskpilot.agent.graph import build_graph
 
 
+CHECKPOINT_PATH = DATA_DIR / "operations_checkpoints.db"
+
+CONFIG = {
+    "configurable": {
+        "thread_id": "deskpilot-main"
+    },
+    "recursion_limit": 1000
+}
+
+
+def display_result(result):
+
+    print("\n=== WHAT MATTERS NOW ===")
+    print(result["daily_summary"])
+
+    print("\n=== WORKLOAD STATISTICS ===")
+
+    for name, value in result["statistics"].items():
+        print(f"{name.capitalize()}: {value}")
+
+    print("\n=== PRIORITIZED ITEMS ===")
+
+    for index, item in enumerate(
+        result["prioritized_decisions"], 1
+    ):
+
+        print(f"\n--- PRIORITY {index} ---")
+        print("Score:", item["priority_score"])
+        print("Route:", item["route"])
+        print("Summary:", item["summary"])
+
+        if item["notification"]:
+            print("Notification:", item["notification"])
+
+        for reply in item["reply_candidates"]:
+            print("Reply:", reply)
+
+        for action in item["actions"]:
+            print("Action:", action)
+
+
+def collect_feedback(payload):
+
+    print("\n=== CLARIFICATION REQUIRED ===")
+    print("Note:", payload["content"])
+
+    if payload.get("error"):
+        print("Error:", payload["error"])
+
+    for question in payload["questions"]:
+        print("DeskPilot:", question)
+
+    choice = input(
+        "Resolve (y), skip (s), or exit (q): "
+    ).strip().lower()
+
+    if choice == "q":
+        return None
+
+    if choice == "s":
+        return {"skip": True}
+
+    if choice != "y":
+        return None
+
+    content = input(
+        "Clarified task description: "
+    ).strip()
+
+    deadline = input(
+        "Deadline (ISO format with timezone): "
+    ).strip()
+
+    return {
+        "skip": False,
+        "content": content,
+        "deadline": deadline or None
+    }
+
+
 def main():
-
-    graph = build_graph()
-
-    result = graph.invoke(
-        create_initial_state(),
-        config={"recursion_limit": 1000}
-    )
 
     print("\n=== DESKPILOT OPERATIONS AGENT ===")
 
-    decisions = result["decisions"]
+    with SqliteSaver.from_conn_string(
+        str(CHECKPOINT_PATH)
+    ) as saver:
 
-    for index, decision in enumerate(decisions, 1):
+        graph = build_graph(checkpointer=saver)
 
-        print(f"\n--- ITEM {index} ---")
+        snapshot = graph.get_state(CONFIG)
 
-        print("Type:", decision["item_type"])
-        print("Route:", decision["route"])
-        print("Urgency:", decision["urgency"])
-        print("Importance:", decision["importance"])
-        print("Reason:", decision["reason"])
-        print("Summary:", decision["summary"])
+        if snapshot.next:
 
-        if decision["notification"]:
-            print(
-                "NOTIFICATION:",
-                decision["notification"]
+            print("Found an unfinished workflow.")
+            result = {
+                "__interrupt__": [
+                    item
+                    for task in snapshot.tasks
+                    for item in task.interrupts
+                ]
+            }
+
+            if not result["__interrupt__"]:
+                result = graph.invoke(
+                    None,
+                    config=CONFIG
+                )
+
+        else:
+
+            print("Starting new workload analysis.")
+
+            result = graph.invoke(
+                create_initial_state(),
+                config=CONFIG
             )
 
-        if decision["reply_candidates"]:
+        while result.get("__interrupt__"):
 
-            print("Reply candidates:")
+            pending = result["__interrupt__"][0]
 
-            for reply in decision["reply_candidates"]:
-                print("-", reply)
+            feedback = collect_feedback(
+                pending.value
+            )
 
-        if decision["actions"]:
+            if feedback is None:
 
-            print("Suggested actions:")
+                print(
+                    "\nWorkflow suspended. "
+                    "Run DeskPilot again to resume."
+                )
 
-            for action in decision["actions"]:
-                print("-", action)
+                return
 
-    print("\n=== EXECUTION SUMMARY ===")
-    print("Processed items:", len(decisions))
+            result = graph.invoke(
+                Command(resume=feedback),
+                config=CONFIG
+            )
 
-    print("\nAll items processed successfully!")
+        display_result(result)
+
+        print("\n=== AGENT EXECUTION COMPLETE ===")
 
 
 if __name__ == "__main__":

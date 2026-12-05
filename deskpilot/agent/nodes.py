@@ -93,7 +93,10 @@ def select_item(state: DeskPilotState):
         "actions": [],
         "logs": state["logs"] + [
             f"Selected item {index + 1}."
-        ]
+        ],
+        "clarification_response": None,
+        "clarification_status": None,
+        "clarification_error": None
     }
 
 

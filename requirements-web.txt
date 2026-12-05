@@ -1,0 +1,7 @@
+streamlit
+langgraph
+langgraph-checkpoint-sqlite
+pydantic
+python-dotenv
+ollama
+pytest

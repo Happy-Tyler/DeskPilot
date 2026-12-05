@@ -12,14 +12,16 @@ class DeskPilotState(TypedDict):
     messages: list[dict[str, Any]]
     events: list[dict[str, Any]]
 
+    # Item management
+    items: list[dict[str, Any]]
+    item_index: int
+
     # Processing state
     active_item: dict[str, Any] | None
     item_type: ItemType | None
-
     urgency: Priority | None
     importance: Priority | None
     confidence: float
-
     missing_info: list[str]
 
     # Decision state
@@ -33,30 +35,34 @@ class DeskPilotState(TypedDict):
     notification: str | None
     decisions: list[dict[str, Any]]
 
+    # Workload aggregation
+    prioritized_decisions: list[dict[str, Any]]
+    daily_summary: str | None
+    statistics: dict[str, int]
+
     # Execution state
     logs: list[str]
 
-    items: list[dict[str, Any]]
-    item_index: int
+    clarification_response: dict[str, Any] | None
+    clarification_status: str | None
+    clarification_error: str | None
 
 def create_initial_state() -> DeskPilotState:
 
     return {
-        "items": [],
-        "item_index": 0,
-
         "current_time": "",
         "notes": [],
         "messages": [],
         "events": [],
 
+        "items": [],
+        "item_index": 0,
+
         "active_item": None,
         "item_type": None,
-
         "urgency": None,
         "importance": None,
         "confidence": 0.0,
-
         "missing_info": [],
 
         "route": None,
@@ -68,5 +74,13 @@ def create_initial_state() -> DeskPilotState:
         "notification": None,
         "decisions": [],
 
-        "logs": []
+        "prioritized_decisions": [],
+        "daily_summary": None,
+        "statistics": {},
+
+        "logs": [],
+
+        "clarification_response": None,
+        "clarification_status": None,
+        "clarification_error": None
     }

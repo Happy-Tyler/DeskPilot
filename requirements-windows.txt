@@ -1,0 +1,8 @@
+langgraph
+langgraph-checkpoint-sqlite
+pydantic
+python-dotenv
+ollama
+PySide6
+pytest
+pyinstaller

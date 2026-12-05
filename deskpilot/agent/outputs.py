@@ -2,7 +2,7 @@
 from deskpilot.agent.state import DeskPilotState
 from deskpilot.models.items import Decision, Priority
 from deskpilot.tools.priority import parse_time
-
+from deskpilot.tools.language_tools import LanguageTools
 
 def item_text(item):
 
@@ -58,9 +58,18 @@ def generate_reply(state: DeskPilotState):
 
     item = state["active_item"]
 
+    language_tools = LanguageTools()
+
+    replies = language_tools.draft_reply({
+        "sender": item.get("sender", ""),
+        "subject": item.get("subject", ""),
+        "content": item.get("content", "")
+    })
+
     notification = None
 
     if state["urgency"] == Priority.HIGH:
+
         notification = (
             f"Urgent message from {item['sender']}."
         )
@@ -70,15 +79,14 @@ def generate_reply(state: DeskPilotState):
             f"Message from {item['sender']}: "
             f"{item['content']}"
         ),
-        "reply_candidates": [
-            "Thanks for reaching out. I'll check and get back to you.",
-            "I've received your message. Let me confirm the details.",
-            "Could you share any additional requirements?"
-        ],
+        "reply_candidates": replies,
         "notification": notification,
         "actions": [
-            "Review reply candidates",
+            "Review AI-generated reply candidates",
             "Edit and approve a reply"
+        ],
+        "logs": state["logs"] + [
+            "Reply generation completed."
         ]
     }
 
@@ -86,19 +94,27 @@ def generate_reply(state: DeskPilotState):
 def ask_clarification(state: DeskPilotState):
 
     item = state["active_item"]
+    missing_info = state["missing_info"]
 
-    questions = [
-        f"Please clarify: {field}."
-        for field in state["missing_info"]
-    ]
+    tools = LanguageTools()
+
+    question = tools.generate_clarification(
+        item,
+        missing_info
+    )
 
     return {
         "summary": (
-            f"Clarification required for: {item_text(item)}"
+            f"Clarification required for: "
+            f"{item_text(item)}"
         ),
-        "actions": questions
-    }
 
+        "actions": [question] if question else [],
+
+        "logs": state["logs"] + [
+            "Clarification question generated."
+        ]
+    }
 
 def suggest_action(state: DeskPilotState):
 

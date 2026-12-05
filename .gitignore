@@ -227,3 +227,17 @@ __marimo__/
 __pycache__/
 .pytest_cache/
 data/
+
+# Build artifacts
+build/
+dist/
+*.spec
+
+# Private application data
+data/
+.env
+.venv/
+
+# Python cache
+__pycache__/
+.pytest_cache/

@@ -27,6 +27,18 @@ from deskpilot.agent.outputs import (
     finalize_output
 )
 
+from deskpilot.agent.aggregation import (
+    prioritize_decisions,
+    generate_daily_summary
+)
+
+from deskpilot.agent.hitl_nodes import (
+    should_request_feedback,
+    request_feedback,
+    apply_feedback,
+    feedback_route
+)
+
 
 def has_item(state: DeskPilotState):
 
@@ -36,7 +48,7 @@ def has_item(state: DeskPilotState):
     return "process"
 
 
-def build_graph():
+def build_graph(checkpointer=None):
 
     builder = StateGraph(DeskPilotState)
 
@@ -48,7 +60,11 @@ def build_graph():
         "score_urgency": score_urgency,
         "detect_missing_info": detect_missing_info,
         "decide_route": decide_route,
-        "finalize_output": finalize_output
+        "finalize_output": finalize_output,
+        "prioritize_decisions": prioritize_decisions,
+        "generate_daily_summary": generate_daily_summary,
+        "request_feedback": request_feedback,
+        "apply_feedback": apply_feedback
     }
 
     output_nodes = {
@@ -75,7 +91,7 @@ def build_graph():
         has_item,
         {
             "process": "classify_item",
-            "empty": END
+            "empty": "prioritize_decisions"
         }
     )
 
@@ -94,19 +110,50 @@ def build_graph():
     builder.add_conditional_edges(
         "decide_route",
         get_route,
-        {
-            name: name
-            for name in output_nodes
-        }
+        {name: name for name in output_nodes}
     )
 
     for name in output_nodes:
-        builder.add_edge(
-            name, "finalize_output"
-        )
+
+        if name != "ask_clarification":
+            builder.add_edge(name, "finalize_output")
+
+    builder.add_conditional_edges(
+        "ask_clarification",
+        should_request_feedback,
+        {
+            "request_feedback": "request_feedback",
+            "finalize": "finalize_output"
+        }
+    )
+
+    builder.add_edge(
+        "request_feedback", "apply_feedback"
+    )
+
+    builder.add_conditional_edges(
+        "apply_feedback",
+        feedback_route,
+        {
+            "reanalyze": "score_urgency",
+            "finalize": "finalize_output",
+            "retry": "request_feedback"
+        }
+    )
 
     builder.add_edge(
         "finalize_output", "select_item"
     )
 
-    return builder.compile()
+    builder.add_edge(
+        "prioritize_decisions",
+        "generate_daily_summary"
+    )
+
+    builder.add_edge(
+        "generate_daily_summary", END
+    )
+
+    return builder.compile(
+        checkpointer=checkpointer
+    )
